@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 from maintops import cli, config, fetch, slack
-from maintops.store import Pending
+from maintops.store import Latest, Pending
 
 T = dt.datetime(2026, 12, 30, 4, 0, tzinfo=dt.timezone.utc)
 
@@ -45,6 +45,15 @@ class SlackTest(unittest.TestCase):
         self.assertIn("&lt;!channel&gt; &amp; &lt;b&gt;", s)
         self.assertNotIn("<!channel>", s)
         self.assertNotIn("javascript:", s)
+
+    def test_summary_is_escaped_and_within_limits(self):
+        items = [Latest("https://x/" + "u" * 1500, "<!channel>" + "&" * 400, "2026-12-30")] * 3
+        p = slack.build_summary_payload([slack.SummarySource("a", items)] * 60, T)
+        self.assertLessEqual(len(p["blocks"]), 50)
+        for b in p["blocks"]:
+            if "text" in b:
+                self.assertLessEqual(len(b["text"]["text"]), 3000)
+        self.assertNotIn("<!channel>", json.dumps(p))
 
     def test_mention_only_for_incidents_by_default(self):
         maint = slack.build_payloads([item(1)], {}, T, mention="<!here>", mention_on=["incident"])[0]
@@ -88,6 +97,14 @@ class ConfigTest(unittest.TestCase):
         here = os.path.dirname(__file__)
         cfg = config.load(os.path.join(here, "..", "config", "maintops.example.json"))
         self.assertTrue(cfg["sources"])
+
+    def test_daily_summary_settings(self):
+        self.assertEqual(config.load(self.write({}))["daily_summary"], {"enabled": True, "hour": 9})
+        cfg = config.load(self.write({"daily_summary": {"hour": 0}}))
+        self.assertEqual(cfg["daily_summary"], {"enabled": True, "hour": 0})
+        for bad in ({"hour": 24}, {"hour": -1}, {"hour": "9"}, {"hour": True}, {"enabled": 1}, None, False):
+            with self.subTest(bad=bad), self.assertRaises(config.ConfigError):
+                config.load(self.write({"daily_summary": bad}))
 
     def enabled(self, cfg):
         return [s["name"] for s in cfg["sources"] if s.get("enabled", True)]

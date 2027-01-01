@@ -50,6 +50,6 @@ else
   echo "次の手順:"
   echo "  sudoedit $ETC/secrets.env                       # SLACK_WEBHOOK_URL=https://hooks.slack.com/services/..."
   echo "  cd $PREFIX && sudo -E python3 -m maintops check   # 取得元が読めるか"
-  echo "  sudo systemctl start maintops.service            # 1 回目は基準づくり (通知しない)"
+  echo "  sudo systemctl start maintops.service            # 1 回目は基準づくり (9 時以降なら毎日のまとめが届く)"
   echo "  sudo systemctl enable --now maintops.timer"
 fi

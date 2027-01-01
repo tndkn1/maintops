@@ -3,6 +3,7 @@
   "state_db": "/var/lib/maintops/state.db",
   "secrets_file": "/etc/maintops/secrets.env",
   "alert_after_failures": 2,
+  "daily_summary": {"enabled": true, "hour": 9},
   "enable_sources": [],
   "slack": {
     "enabled": true,

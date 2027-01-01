@@ -20,6 +20,8 @@ DEFAULTS: Dict[str, Any] = {
     "max_bytes": 2_000_000,
     "alert_after_failures": 2,
     "keep_days": 400,
+    # 変更がなくても 1 日 1 回、hour 時 (日本時間) 以降の最初の回に最新のお知らせを送る (ADR 0007)
+    "daily_summary": {"enabled": True, "hour": 9},
     "slack": {
         "enabled": True,
         "webhook_env": "SLACK_WEBHOOK_URL",
@@ -146,6 +148,11 @@ def validate(cfg: Dict[str, Any]) -> None:
     unknown = [n for n in extra if n not in seen]
     if unknown:
         raise ConfigError(f"enable_sources に知らない取得元があります: {', '.join(unknown)}")
+    daily = cfg.get("daily_summary")
+    if not isinstance(daily, dict) or not isinstance(daily.get("enabled"), bool):
+        raise ConfigError('daily_summary は {"enabled": true か false, "hour": 0〜23} の形です')
+    if type(daily.get("hour")) is not int or not 0 <= daily["hour"] <= 23:
+        raise ConfigError("daily_summary の hour は 0〜23 の整数です (日本時間)")
     slack = cfg.get("slack") or {}
     for bad in ("webhook_url", "url"):
         if bad in slack:

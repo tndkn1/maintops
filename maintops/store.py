@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS sources (
   failures INTEGER NOT NULL DEFAULT 0,
   alerted INTEGER NOT NULL DEFAULT 0       -- 取得できない旨を通知済みか
 );
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY,         -- summary_date: 毎日のまとめを最後に送った日 (日本時間)
+  value TEXT NOT NULL
+);
 """
 
 
@@ -48,6 +52,13 @@ class Pending:
 
 
 @dataclass
+class Latest:
+    url: str
+    title: str
+    published: str
+
+
+@dataclass
 class SourceState:
     source: str
     initialized: bool
@@ -56,6 +67,7 @@ class SourceState:
     failures: int
     alerted: bool
     last_error: str
+    last_ok: str = ""
 
 
 class Store:
@@ -73,12 +85,12 @@ class Store:
     # ---- 取得元
     def source(self, name: str) -> SourceState:
         row = self.db.execute(
-            "SELECT initialized, etag, last_modified, failures, alerted, last_error FROM sources WHERE source=?",
+            "SELECT initialized, etag, last_modified, failures, alerted, last_error, last_ok FROM sources WHERE source=?",
             (name,),
         ).fetchone()
         if not row:
             return SourceState(name, False, "", "", 0, False, "")
-        return SourceState(name, bool(row[0]), row[1], row[2], row[3], bool(row[4]), row[5] or "")
+        return SourceState(name, bool(row[0]), row[1], row[2], row[3], bool(row[4]), row[5] or "", row[6] or "")
 
     def _ensure(self, name: str) -> None:
         self.db.execute("INSERT OR IGNORE INTO sources(source) VALUES (?)", (name,))
@@ -106,6 +118,25 @@ class Store:
         """ETag を忘れて次回は本文を取り直す (読み取りに失敗したとき用)。"""
         self.db.execute("UPDATE sources SET etag='', last_modified='' WHERE source=?", (name,))
         self.db.commit()
+
+    # ---- 毎日のまとめ
+    def summary_date(self) -> str:
+        row = self.db.execute("SELECT value FROM meta WHERE key='summary_date'").fetchone()
+        return row[0] if row else ""
+
+    def set_summary_date(self, day: str) -> None:
+        self.db.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('summary_date', ?)", (day,))
+        self.db.commit()
+
+    def latest(self, source: str, limit: int) -> List[Latest]:
+        """最後に読めた一覧にあったものを、掲載日の新しい順に返す (一覧から消えたものは除く)。"""
+        rows = self.db.execute(
+            "SELECT url, title, published FROM items WHERE source=? "
+            "AND last_seen = (SELECT MAX(last_seen) FROM items WHERE source=?) "
+            "ORDER BY published DESC, first_seen DESC, key DESC LIMIT ?",
+            (source, source, limit),
+        ).fetchall()
+        return [Latest(*r) for r in rows]
 
     # ---- 項目
     def upsert(

@@ -1,7 +1,7 @@
 # maintops
 
 e-Gov 電子申請・マイナポータル・デジタル庁が出すメンテナンス・障害のお知らせを定期的に取りに行き、
-新しいもの (と題名が変わったもの) だけを Slack に知らせる。Python 標準ライブラリだけで動き、
+新しいもの (と題名が変わったもの) を Slack に知らせる。変更がなくても 1 日 1 回は最新のお知らせをまとめて送る。Python 標準ライブラリだけで動き、
 systemd のタイマーで 60 分ごとに動かす。
 
 > **個人が作った非公式のツールです。** デジタル庁や e-Gov とは関係がなく、承認も受けていません。
@@ -62,7 +62,7 @@ systemd のタイマーで 60 分ごとに動かす。
 
 `/var/lib/maintops/state.db` (SQLite) に、取得元とリンクの組ごとに「最後に通知した題名」を持つ。
 
-1. 取得元を初めて読めたときは、今ある記事を基準として登録するだけで通知しない (入れた直後に過去分が届かない)
+1. 取得元を初めて読めたときは、今ある記事を基準として登録するだけで、新着としては通知しない (毎日のまとめには載る)
 2. 次からは、知らないリンクを「新着」、通知済みと題名が違うものを「更新」として送る
 3. Slack が受け付けた分だけ通知済みにする。送れなかった分は次の回にまた送る
 4. 一覧から記事が一つも拾えないときは「新着なし」と見なさず取得失敗として数える。
@@ -77,7 +77,7 @@ sudo ./install.sh
 sudoedit /etc/maintops/secrets.env        # SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...
 cd /opt/maintops
 sudo python3 -m maintops check            # 取得元が読めるか (状態は変えない)
-sudo systemctl start maintops.service     # 1 回目は基準づくり
+sudo systemctl start maintops.service     # 1 回目は基準づくり (9 時以降なら毎日のまとめが届く)
 sudo systemctl enable --now maintops.timer
 journalctl -u maintops.service            # ログ
 ```
@@ -105,6 +105,16 @@ python3 -m maintops status            # 状態 DB の中身
 1 通に 20 件まで。種類ごとに記号を付ける (:rotating_light: 障害・不具合、:wrench: メンテナンス・停止、
 :white_check_mark: 解消・復旧、:information_source: その他)。`slack.mention` に `<!here>` などを書くと、
 `mention_on` (`incident` / `maintenance` / `new` / `any`) に当たる通知のときだけ付ける。
+
+### 毎日のまとめ
+
+前回から変更がなくても、毎日 9 時 (日本時間) 以降の最初の回に、取得元ごとの最新のお知らせを 3 件まで 1 通にまとめて送る。
+取得できなかった取得元は、その旨と、最後に取得できたときの内容を載せる。メンションは付けない。
+送れなかったときは次の回にまた送る。時刻を変えるか止めるには `/etc/maintops/config.json` に書く。
+
+```json
+"daily_summary": {"enabled": true, "hour": 9}
+```
 
 ## 試験
 
