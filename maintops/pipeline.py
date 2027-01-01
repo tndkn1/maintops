@@ -10,7 +10,9 @@ from typing import Any, Callable, Dict, List, Optional
 from . import fetch as fetch_mod
 from . import parse, slack
 from .store import Pending, Store
-from .util import log, now
+from .util import JST, fmt_jst, log, now, parse_iso
+
+SUMMARY_ITEMS = 3  # 毎日のまとめに載せる、取得元ごとの件数
 
 Fetcher = Callable[..., fetch_mod.Response]
 
@@ -23,6 +25,7 @@ class Result:
     sent: List[Pending] = field(default_factory=list)
     unsent: List[Pending] = field(default_factory=list)
     notify_error: str = ""
+    summary_sent: bool = False  # 毎日のまとめを送ったか
     payloads: List[Dict[str, Any]] = field(default_factory=list)  # dry-run で組んだもの
 
     @property
@@ -49,6 +52,31 @@ def read_source(src: Dict[str, Any], resp: fetch_mod.Response) -> List[parse.Ite
         # 空のフィードや形の変わったページを「新着なし」と取り違えないようにする
         raise parse.ParseError("記事が一つも見つかりません (ページの形が変わった可能性があります)")
     return items
+
+
+def build_summary(
+    cfg: Dict[str, Any], store: Store, active: List[Dict[str, Any]], errors: Dict[str, str], t: dt.datetime
+) -> Optional[Dict[str, Any]]:
+    """今日 (日本時間) の分をまだ送っておらず、決めた時刻を過ぎていれば、まとめを組む。"""
+    daily = cfg["daily_summary"]
+    local = t.astimezone(JST)
+    if not daily["enabled"] or not active or local.hour < daily["hour"]:
+        return None
+    if store.summary_date() == local.date().isoformat():
+        return None
+    rows = []
+    for src in active:
+        name = src["name"]
+        last_ok = store.source(name).last_ok
+        rows.append(
+            slack.SummarySource(
+                src.get("label") or name,
+                store.latest(name, SUMMARY_ITEMS),
+                errors.get(name, ""),
+                fmt_jst(parse_iso(last_ok)) if last_ok else "",
+            )
+        )
+    return slack.build_summary_payload(rows, t)
 
 
 def run(
@@ -124,11 +152,13 @@ def run(
     per = max(1, min(int(sc.get("max_items_per_message", 20)), 24))
     chunks = [pending[i : i + per] for i in range(0, len(pending), per)]
 
-    if not alerts and not payloads:
+    summary = build_summary(cfg, store, active, res.errors, t)
+
+    if not alerts and not payloads and not summary:
         store.prune(t, int(cfg.get("keep_days", 400)))
         return res
     if dry_run or not sc.get("enabled", True):
-        res.payloads = alerts + payloads
+        res.payloads = alerts + payloads + ([summary] if summary else [])
         res.unsent = pending
         return res
     if sender is None:
@@ -156,5 +186,12 @@ def run(
             continue
         store.mark_notified(chunk, t)
         res.sent.extend(chunk)
+    if summary:
+        try:
+            sender(summary)
+            store.set_summary_date(t.astimezone(JST).date().isoformat())
+            res.summary_sent = True
+        except slack.SlackError as e:
+            res.notify_error = str(e)
     store.prune(t, int(cfg.get("keep_days", 400)))
     return res

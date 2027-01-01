@@ -21,3 +21,5 @@
 | [0003](0003-egov-maintenance-off-by-default.md) | e-Gov の一覧ページの取得を既定で無効にする | 採用 |
 | [0004](0004-sbom-cbom-by-own-script.md) | SBOM と CBOM を自前のスクリプトで CI ごとに作る | 採用 |
 | [0005](0005-publish-from-single-commit.md) | 新しいリポジトリを 1 コミットから始めて公開する | 採用 |
+| [0006](0006-hourly-interval.md) | 取りに行く間隔を 60 分にする | 採用 |
+| [0007](0007-daily-summary.md) | 変更がなくても 1 日 1 回、最新のお知らせをまとめて送る | 採用 |

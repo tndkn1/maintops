@@ -26,6 +26,8 @@ def cmd_run(cfg, args) -> int:
         log.info("dry-run: %d 件は送らずに残しています", len(res.unsent))
         return 0
     log.info("送信 %d 件 / 未送信 %d 件", len(res.sent), len(res.unsent))
+    if res.summary_sent:
+        log.info("毎日のまとめを送りました")
     if res.notify_error:
         log.error("通知できませんでした: %s (次回また送ります)", res.notify_error)
         return 1

@@ -5,6 +5,7 @@ import unittest
 
 from maintops import config, fetch, pipeline, slack
 from maintops.store import Store
+from maintops.util import JST
 
 FX = os.path.join(os.path.dirname(__file__), "fixtures")
 T0 = dt.datetime(2026, 12, 30, 4, 0, tzinfo=dt.timezone.utc)
@@ -49,7 +50,7 @@ def text_of(payloads):
     )
 
 
-class PipelineTest(unittest.TestCase):
+class PipelineTestBase(unittest.TestCase):
     def setUp(self):
         self.cfg = copy.deepcopy(config.DEFAULTS)
         self.cfg["sources"] = [s for s in self.cfg["sources"] if s["name"] in ("egov", "mynaportal")]
@@ -57,6 +58,7 @@ class PipelineTest(unittest.TestCase):
         self.myna = self.cfg["sources"][1]["url"]
         self.web = FakeWeb({self.egov: fx("egov_info.xml"), self.myna: fx("mynaportal_list.html")})
         self.store = Store(":memory:")
+        self.cfg["daily_summary"]["enabled"] = False  # まとめは SummaryTest で試す
 
     def tearDown(self):
         self.store.close()
@@ -64,6 +66,8 @@ class PipelineTest(unittest.TestCase):
     def run_once(self, sender, t=T0, **kw):
         return pipeline.run(self.cfg, self.store, fetcher=self.web, sender=sender, t=t, **kw)
 
+
+class PipelineTest(PipelineTestBase):
     def test_first_run_is_baseline_only(self):
         s = FakeSlack()
         res = self.run_once(s)
@@ -169,6 +173,75 @@ class PipelineTest(unittest.TestCase):
         res = pipeline.run(self.cfg, self.store, fetcher=self.web, sender=None, t=T0)
         self.assertIn("SLACK_WEBHOOK_URL", res.notify_error)
         self.assertEqual(len(self.store.pending()), 6)
+
+
+class SummaryTest(PipelineTestBase):
+    """毎日のまとめ (ADR 0007)。T0 は 13:00 JST。"""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg["daily_summary"] = {"enabled": True, "hour": 9}
+
+    def at(self, day, hour, minute=0):
+        return dt.datetime(2026, 12, day, hour, minute, tzinfo=JST)
+
+    def test_sent_once_a_day_without_changes(self):
+        s = FakeSlack()
+        self.assertTrue(self.run_once(s, t=self.at(29, 10)).summary_sent)
+        self.web.pages = {self.egov: 304, self.myna: 304}
+        for hour in range(11, 24):
+            self.run_once(s, t=self.at(29, hour))
+        for hour in range(0, 9):
+            self.run_once(s, t=self.at(30, hour))
+        self.assertEqual(len(s.sent), 1)
+        self.assertFalse(self.run_once(s, t=self.at(30, 8, 59)).summary_sent)
+        self.assertTrue(self.run_once(s, t=self.at(30, 9)).summary_sent)
+        self.assertFalse(self.run_once(s, t=self.at(30, 10)).summary_sent)
+        self.assertEqual(len(s.sent), 2)
+        t = text_of(s.sent[1:])
+        self.assertIn("1 日 1 回のまとめ", t)
+        self.assertIn("2026-12-28 <https://services.digital.go.jp/mynaportal/news/", t)
+        # 取得元ごとに 3 件まで (egov 3 + mynaportal 1)
+        self.assertEqual(t.count("<https://"), 4)
+
+    def test_slack_failure_is_retried_next_run(self):
+        res = self.run_once(FakeSlack(fail=True))
+        self.assertFalse(res.ok)
+        self.assertFalse(res.summary_sent)
+        s = FakeSlack()
+        self.assertTrue(self.run_once(s, t=T0 + dt.timedelta(hours=1)).summary_sent)
+        self.assertEqual(len(s.sent), 1)
+
+    def test_dry_run_does_not_use_up_the_day(self):
+        res = self.run_once(None, dry_run=True)
+        self.assertEqual(len(res.payloads), 1)
+        self.assertTrue(self.run_once(FakeSlack()).summary_sent)
+
+    def test_new_items_are_still_sent_separately(self):
+        self.run_once(FakeSlack())
+        self.store.db.execute("UPDATE items SET notified_title=NULL WHERE source='mynaportal'")
+        s = FakeSlack()
+        self.run_once(s, t=T0 + dt.timedelta(days=1))
+        self.assertEqual(len(s.sent), 2)
+        self.assertIn("(新着)", text_of(s.sent[:1]))
+        self.assertIn("まとめ", text_of(s.sent[1:]))
+
+    def test_fetch_error_is_shown_with_last_known_items(self):
+        self.run_once(FakeSlack())
+        self.web.pages[self.myna] = fetch.FetchError("HTTP 503")
+        s = FakeSlack()
+        self.run_once(s, t=T0 + dt.timedelta(days=1))
+        t = text_of(s.sent)
+        self.assertIn("HTTP 503", t)
+        self.assertIn("最後に取得できたのは 2026-12-30 13:00 JST", t)
+        self.assertIn("計画停止", t)
+
+    def test_items_gone_from_the_list_are_left_out(self):
+        self.run_once(FakeSlack())
+        self.store.upsert("egov", "old", "https://x/old", "消えた障害", "2099-01-01", T0 - dt.timedelta(days=1), True)
+        s = FakeSlack()
+        self.run_once(s, t=T0 + dt.timedelta(days=1))
+        self.assertNotIn("消えた障害", text_of(s.sent))
 
 
 if __name__ == "__main__":

@@ -2,7 +2,8 @@
   "_comment": "既定値は maintops/config.py の DEFAULTS。ここに書いたものだけ上書きされる (sources を書くと一覧ごと置き換わる)",
   "state_db": "/var/lib/maintops/state.db",
   "secrets_file": "/etc/maintops/secrets.env",
-  "alert_after_failures": 6,
+  "alert_after_failures": 2,
+  "daily_summary": {"enabled": true, "hour": 9},
   "enable_sources": [],
   "slack": {
     "enabled": true,

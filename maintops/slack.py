@@ -8,9 +8,10 @@ import os
 import re
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 
-from .store import Pending
+from .store import Latest, Pending
 from .util import fmt_jst
 
 INCIDENT = re.compile(r"障害|不具合|エラー|事象|つながりにく|繋がりにく|遅延|不正アクセス|緊急")
@@ -96,6 +97,36 @@ def build_payloads(
         fallback = esc(head + ": " + " / ".join(p.title for p in chunk[:3]))
         out.append({"text": fallback[:300], "blocks": blocks})
     return out
+
+
+@dataclass
+class SummarySource:
+    label: str
+    items: List[Latest]
+    error: str = ""  # この回に取得できなかったときの理由
+    last_ok: str = ""  # 最後に取得できた時刻 (表示用)
+
+
+def build_summary_payload(sources: List[SummarySource], t: dt.datetime) -> Dict[str, Any]:
+    """毎日のまとめ。変更の有無によらず送るので、メンションは付けない。"""
+    head = "最新のお知らせ (1 日 1 回のまとめ)"
+    blocks: List[Dict[str, Any]] = [
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"*{head}*"}},
+        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"確認 {fmt_jst(t)}"}]},
+    ]
+    for s in sources:
+        text = f"*{esc(s.label)}*"
+        if s.error:
+            text += f"\n:warning: 今回は取得できませんでした ({esc(s.error[:200])})。最後に取得できたのは {s.last_ok or '不明'}"
+        if not s.items:
+            text += "\n対象のお知らせはありません" if not s.error else ""
+        for it in s.items:
+            line = f"\n{ICON[classify(it.title)]} {it.published} {_link(it.url, it.title[:200])}"
+            # リンクの途中で切らないよう、Slack の上限 (3000 字) を超える行は丸ごと落とす
+            if len(text) + len(line) <= 2900:
+                text += line
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": text}})
+    return {"text": head, "blocks": blocks[:50]}
 
 
 def build_failure_payload(label: str, error: str, failures: int, recovered: bool = False) -> Dict[str, Any]:
