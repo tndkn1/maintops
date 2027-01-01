@@ -18,7 +18,7 @@ DEFAULTS: Dict[str, Any] = {
     "user_agent": "maintops/0.1 (self-hosted notice watcher)",
     "timeout": 20,
     "max_bytes": 2_000_000,
-    "alert_after_failures": 6,
+    "alert_after_failures": 2,
     "keep_days": 400,
     "slack": {
         "enabled": True,
