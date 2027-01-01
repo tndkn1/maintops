@@ -1,0 +1,11 @@
+[Unit]
+Description=maintops を 10 分ごとに動かす
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target

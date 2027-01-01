@@ -1,0 +1,25 @@
+[Unit]
+Description=maintops: e-Gov・マイナポータルなどのメンテナンス・障害のお知らせを Slack に知らせる
+Documentation=file:///opt/maintops/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/maintops/secrets.env
+Environment=MAINTOPS_CONFIG=/etc/maintops/config.json
+ExecStart=/usr/bin/python3 -m maintops run
+WorkingDirectory=/opt/maintops
+# 取得して送るだけなので専用の一時ユーザーで動かし、書き込みは /var/lib/maintops だけにする
+DynamicUser=yes
+StateDirectory=maintops
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+UMask=0077
+TimeoutStartSec=5min
+Nice=10

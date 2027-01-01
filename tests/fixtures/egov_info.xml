@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+<title>e-Govからのお知らせ</title>
+<link>https://shinsei.e-gov.go.jp/contents/news/egov</link>
+<description>テスト用 (2026-12-25 時点の公式フィードの項目を写したもの)</description>
+<item><title>e-Gov : e-Gov電子納付サイトにおける電子納付関連機能の休止について（2026年12月28日（月）17時15分～2027年1月4日（月）0時15分）【12/24更新】</title><link>https://shinsei.e-gov.go.jp/contents/news/2026-11-25t1825470900_1839.html</link><description>…</description><pubDate>Thu, 24 Dec 2026 12:00:00 +0000</pubDate></item>
+<item><title>e-Gov : GビズIDのメンテナンスのお知らせ（2026年12月28日（月）18時00分 ～ 2027年1月4日（月）9時00分頃）</title><link>https://shinsei.e-gov.go.jp/contents/news/2026-12-23t1723340900_1858.html</link><description>…</description><pubDate>Wed, 23 Dec 2026 12:00:00 +0000</pubDate></item>
+<item><title>e-Gov : マイナンバーカードによるログイン、マイナアプリによる電子署名機能のメンテナンスのお知らせ</title><link>https://shinsei.e-gov.go.jp/contents/news/2026-12-22t0053210900_1856.html</link><description>…</description><pubDate>Tue, 22 Dec 2026 12:00:00 +0000</pubDate></item>
+<item><title>e-Gov : 個別ファイル署名形式の手続において、電子署名時にエラーが発生する事象について（解消済み）</title><link>https://shinsei.e-gov.go.jp/contents/news/2026-12-21t1504320900_1854.html</link><description>…</description><pubDate>Tue, 22 Dec 2026 12:00:00 +0000</pubDate></item>
+<item><title>e-Gov : 公文書表示及び公文書署名検証のメンテナンスのお知らせ</title><link>https://shinsei.e-gov.go.jp/contents/news/2026-12-21t2200230900_1855.html</link><description>…</description><pubDate>Mon, 21 Dec 2026 12:00:00 +0000</pubDate></item>
+<item><title>e-Gov : 新しい手続の受付を開始しました</title><link>https://shinsei.e-gov.go.jp/contents/news/2026-12-20t1000000900_1850.html</link><description>…</description><pubDate>Sun, 20 Dec 2026 12:00:00 +0000</pubDate></item>
+</channel>
+</rss>
